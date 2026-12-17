@@ -253,3 +253,7 @@ Native mindflow and Butterfly files follow their normal conversion limits. PDF f
 Use the [import/export guide](interoperability.md) for bulk migration, Goodnotes native files, Butterfly export, PDF workflows, and selected-region PNG/clipboard screenshots. Conversion notes explain which objects stay editable and which require image fallbacks.
 
 Use a page tab menu → **Optimise images** to create smaller versions for its saved layout while keeping originals. File imports also offer this step. See [migration and formats](interoperability.md#optimise-images-after-migration) for details.
+
+## Sign in with your identity provider
+
+If your administrator enabled OpenID Connect, choose **Continue with …** on the sign-in screen. To connect an existing account, open **Your profile** and link it. You can unlink it there while password sign-in is enabled and your account has a password.

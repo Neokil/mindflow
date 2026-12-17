@@ -13,12 +13,18 @@ type LinkConfiguration interface {
 	PublicAddress(ctx context.Context) (string, error)
 }
 
+// Policy reports whether passwords can be used to sign in.
+type Policy interface {
+	PasswordLoginEnabled(ctx context.Context) (bool, error)
+}
+
 // Service owns reset links and their account/email workflow.
 type Service struct {
 	repository    *storage.Repository
 	accounts      *account.Service
 	email         *email.Service
 	configuration LinkConfiguration
+	policy        Policy
 }
 
 // RedeemCommand supplies a one-time credential link and the new password.
@@ -35,12 +41,16 @@ type ForgotCommand struct {
 }
 
 // NewService supplies explicit account, delivery and link-configuration collaborators.
-func NewService(repository *storage.Repository, accounts *account.Service, delivery *email.Service, configuration LinkConfiguration) *Service {
-	return &Service{repository: repository, accounts: accounts, email: delivery, configuration: configuration}
+func NewService(repository *storage.Repository, accounts *account.Service, delivery *email.Service, configuration LinkConfiguration, policy Policy) *Service {
+	return &Service{repository: repository, accounts: accounts, email: delivery, configuration: configuration, policy: policy}
 }
 
 // Redeem consumes a reset link and changes the account password atomically.
 func (a *Service) Redeem(ctx context.Context, command RedeemCommand) (Completed, error) {
+	err := a.requirePasswords(ctx)
+	if err != nil {
+		return Completed{}, err
+	}
 	hash, err := a.accounts.HashPassword(command.Password)
 	if err != nil {
 		return Completed{}, err
@@ -79,6 +89,10 @@ func (a *Service) Cleanup(ctx context.Context) error {
 
 // Forgot queues recovery without exposing whether an active account exists.
 func (a *Service) Forgot(ctx context.Context, command ForgotCommand) (Completed, error) {
+	err := a.requirePasswords(ctx)
+	if err != nil {
+		return Completed{}, err
+	}
 	resourceID, exists, err := a.accounts.ActiveIDByEmail(ctx, command.Email)
 	if err != nil {
 		return Completed{}, err
@@ -94,6 +108,10 @@ func (a *Service) Forgot(ctx context.Context, command ForgotCommand) (Completed,
 // AdminReset sends a password reset after checking administrative privileges.
 func (a *Service) AdminReset(ctx context.Context, actor account.User, resourceID string) (Completed, error) {
 	err := account.RequireAdministrator(actor)
+	if err != nil {
+		return Completed{}, err
+	}
+	err = a.requirePasswords(ctx)
 	if err != nil {
 		return Completed{}, err
 	}
@@ -140,4 +158,13 @@ func (a *Service) requestForUser(ctx context.Context, resourceID string) error {
 	}
 
 	return wrap("commit reset issuance", transaction.Commit())
+}
+
+func (a *Service) requirePasswords(ctx context.Context) error {
+	enabled, err := a.policy.PasswordLoginEnabled(ctx)
+	if err == nil && !enabled {
+		return failure("password_disabled", "Password sign-in is disabled.")
+	}
+
+	return err
 }

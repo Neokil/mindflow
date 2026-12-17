@@ -12,6 +12,7 @@ import Profile from "./features/accounts/Profile";
 import Avatar from "./features/accounts/Avatar";
 import Admin from "./features/accounts/Admin";
 import Auth from "./features/accounts/Auth";
+import { oidcResult } from "./features/accounts/oidcReturn";
 import Dashboard from "./features/workspaces/Dashboard";
 import WorkspaceEditor from "./features/workspaces/WorkspaceEditor";
 import { clearMedia, invalidateMedia } from "./media";
@@ -39,7 +40,9 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [feedback, setFeedback] = useState(false);
-  const [profile, setProfile] = useState(false);
+  const [profile, setProfile] = useState(
+    oidcResult.linked || !!oidcResult.error,
+  );
   const [admin, setAdmin] = useState(false);
   const [headerCollapsed, setHeaderCollapsed] = useState(false);
   const editorOpen =
@@ -52,7 +55,7 @@ export default function App() {
         setInitialized(status.initialized);
         if (
           status.initialized &&
-          !location.hash.match(/^#(accept-invite|reset-password)\//)
+          !location.hash.match(/^#(accept-invite|reset-password|admin-login)\//)
         ) {
           try {
             const result = await api<{ user: User; csrf: string }>("/auth/me");
@@ -175,6 +178,9 @@ export default function App() {
         <Auth
           setup={initialized === false}
           onLogin={(u) => {
+            // A failed provider sign-in belongs to this screen, not the profile.
+            if (oidcResult.error) setProfile(false);
+            oidcResult.error = "";
             setUser(u);
             setInitialized(true);
           }}

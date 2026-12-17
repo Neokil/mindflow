@@ -10,6 +10,7 @@ import (
 	"mindflow/internal/account/avatar"
 	"mindflow/internal/account/inactivity"
 	"mindflow/internal/account/invitation"
+	"mindflow/internal/account/oidc"
 	"mindflow/internal/account/passwordreset"
 	"mindflow/internal/account/session"
 	"mindflow/internal/account/updates"
@@ -91,12 +92,12 @@ func New(ctx context.Context, data *storage.Database, config Config) (*App, erro
 	service.sessions = session.NewService(data.Accounts)
 	service.installation = installation.NewService(data.Installation, accounts, installation.Config{Dev: config.Dev, Bootstrap: config.Bootstrap}, email.NewOutbox(data.Email))
 	service.mail = email.NewService(data.Email, service.installation, linkAuthorization{data: data, accounts: accounts})
-	service.invitations = invitation.NewService(data.Accounts, accounts, service.mail, service.installation)
-	service.passwordResets = passwordreset.NewService(data.Accounts, accounts, service.mail, service.installation)
+	service.invitations = invitation.NewService(data.Accounts, accounts, service.mail, service.installation, service.installation)
+	service.passwordResets = passwordreset.NewService(data.Accounts, accounts, service.mail, service.installation, service.installation)
 	subscriptions := updates.NewService(data.Accounts, service.mail, service.installation)
 	service.releases = release.NewService(data.Releases, subscriptions)
 	service.inactivity = inactivity.NewService(data.Accounts, accounts, service.mail, service.installation, config.Now)
-	service.authentication = authentication.NewService(accounts, service.sessions, config.Dev)
+	service.authentication = authentication.NewService(accounts, service.sessions, service.installation, config.Dev)
 	service.notifications = notification.NewService(service.authentication)
 	publish := func(userID, kind, resourceID string) {
 		service.notifications.Publish(userID, kind, resourceID)
@@ -133,6 +134,7 @@ func New(ctx context.Context, data *storage.Database, config Config) (*App, erro
 	service.feedback.RegisterHTTP(service)
 	service.authentication.RegisterHTTP(service)
 	service.installation.RegisterHTTP(service)
+	oidc.NewService(accounts, service.authentication, service.installation, email.NewOutbox(data.Email), config.Dev).RegisterHTTP(service)
 	service.invitations.RegisterHTTP(service)
 	service.passwordResets.RegisterHTTP(service)
 	service.mail.RegisterHTTP(service)
@@ -235,6 +237,7 @@ func (a *App) RunWorkers(ctx context.Context) {
 			_ = a.sessions.Cleanup(ctx)
 			_ = a.invitations.Cleanup(ctx)
 			_ = a.passwordResets.Cleanup(ctx)
+			_ = a.accounts.CleanupRecovery(ctx)
 			_ = a.trash.Cleanup(ctx)
 			feedbackErr := a.feedback.Cleanup(ctx)
 			if feedbackErr != nil {

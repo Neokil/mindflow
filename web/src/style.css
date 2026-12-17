@@ -2442,3 +2442,51 @@ body {
   margin-left: auto;
   align-self: end;
 }
+
+.switch-option {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.switch-option input[type="checkbox"] {
+  appearance: none;
+  flex: none;
+  width: 36px;
+  height: 20px;
+  margin: 0;
+  padding: 2px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--line);
+  cursor: pointer;
+}
+.switch-option input[type="checkbox"]::before {
+  content: "";
+  display: block;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--panel);
+  transition: transform 0.15s;
+}
+.switch-option input[type="checkbox"]:checked {
+  background: var(--accent);
+}
+.switch-option input[type="checkbox"]:checked::before {
+  transform: translateX(16px);
+}
+.redirect-uri {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.auth-provider {
+  display: block;
+  box-sizing: border-box;
+  margin-top: 10px;
+  line-height: 18px;
+  text-align: center;
+  text-decoration: none;
+}

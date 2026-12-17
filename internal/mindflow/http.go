@@ -112,7 +112,7 @@ func statusFor(code string) int {
 		return http.StatusNotFound
 	case "session_expired", "invalid_login":
 		return http.StatusUnauthorized
-	case "bootstrap", "forbidden", csrfKey, "origin":
+	case "bootstrap", "forbidden", "password_disabled", csrfKey, "origin":
 		return http.StatusForbidden
 	case "initialized", "email_exists", "metadata_conflict", "lease_lost", "revision_conflict":
 		return http.StatusConflict

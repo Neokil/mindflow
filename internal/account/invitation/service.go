@@ -14,12 +14,18 @@ type LinkConfiguration interface {
 	PublicAddressWithin(ctx context.Context, transaction *storage.Transaction) (string, error)
 }
 
+// Policy reports whether accounts may still be onboarded with passwords.
+type Policy interface {
+	PasswordLoginEnabled(ctx context.Context) (bool, error)
+}
+
 // Service owns invite links and their account/email workflow.
 type Service struct {
 	repository    *storage.Repository
 	accounts      *account.Service
 	email         *email.Service
 	configuration LinkConfiguration
+	policy        Policy
 }
 
 // RedeemCommand supplies a one-time credential link and the new password.
@@ -39,12 +45,16 @@ type InviteCommand struct {
 }
 
 // NewService supplies explicit account, delivery and link-configuration collaborators.
-func NewService(repository *storage.Repository, accounts *account.Service, delivery *email.Service, configuration LinkConfiguration) *Service {
-	return &Service{repository: repository, accounts: accounts, email: delivery, configuration: configuration}
+func NewService(repository *storage.Repository, accounts *account.Service, delivery *email.Service, configuration LinkConfiguration, policy Policy) *Service {
+	return &Service{repository: repository, accounts: accounts, email: delivery, configuration: configuration, policy: policy}
 }
 
 // Redeem consumes a invite link and changes the account password atomically.
 func (a *Service) Redeem(ctx context.Context, command RedeemCommand) (Completed, error) {
+	err := a.requirePasswords(ctx)
+	if err != nil {
+		return Completed{}, err
+	}
 	hash, err := a.accounts.HashPassword(command.Password)
 	if err != nil {
 		return Completed{}, err
@@ -111,6 +121,10 @@ func (a *Service) Invite(ctx context.Context, actor account.User, command Invite
 	if err != nil {
 		return Created{}, err
 	}
+	err = a.requirePasswords(ctx)
+	if err != nil {
+		return Created{}, err
+	}
 	publicURL, err := a.configuration.PublicAddress(ctx)
 	if err != nil {
 		return Created{}, err
@@ -135,6 +149,10 @@ func (a *Service) Invite(ctx context.Context, actor account.User, command Invite
 // ResendInvite replaces the previous unconsumed invitation.
 func (a *Service) ResendInvite(ctx context.Context, actor account.User, resourceID string) (Completed, error) {
 	err := account.RequireAdministrator(actor)
+	if err != nil {
+		return Completed{}, err
+	}
+	err = a.requirePasswords(ctx)
 	if err != nil {
 		return Completed{}, err
 	}
@@ -181,4 +199,13 @@ func (a *Service) requestForUser(ctx context.Context, resourceID string) error {
 	}
 
 	return wrap("commit invite issuance", transaction.Commit())
+}
+
+func (a *Service) requirePasswords(ctx context.Context) error {
+	enabled, err := a.policy.PasswordLoginEnabled(ctx)
+	if err == nil && !enabled {
+		return failure("password_disabled", "Password sign-in is disabled. Add people in your identity provider instead.")
+	}
+
+	return err
 }

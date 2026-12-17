@@ -147,3 +147,40 @@ DELETE FROM account_tokens WHERE user_id=? AND purpose='updates_unsubscribe';
 
 -- name: AvatarVersionedContent :one
 SELECT content FROM avatars JOIN users ON users.id=avatars.user_id WHERE user_id=? AND users.status='active' AND users.avatar_version=?;
+
+-- name: ExternalFindUser :one
+SELECT user_id FROM oidc_identities WHERE issuer=? AND subject=?;
+
+-- name: ExternalFindIdentity :one
+SELECT issuer,subject FROM oidc_identities WHERE user_id=?;
+
+-- name: ExternalSetIdentity :exec
+INSERT INTO oidc_identities(user_id,issuer,subject) VALUES(?,?,?)
+ON CONFLICT(user_id) DO UPDATE SET issuer=excluded.issuer,subject=excluded.subject;
+
+-- name: ExternalDeleteIdentity :exec
+DELETE FROM oidc_identities WHERE user_id=?;
+
+-- name: ExternalCreateUser :exec
+INSERT INTO users(id,email,role,status,created_at,display_name) VALUES(?,?,?,'active',?,?);
+
+-- name: ExternalActivateUser :exec
+UPDATE users SET status='active' WHERE id=? AND status='invited';
+
+-- name: ExternalHasPassword :one
+SELECT count(*) FROM users WHERE id=? AND password_hash!='';
+
+-- name: RecoveryCreateToken :exec
+INSERT INTO account_tokens(id,user_id,purpose,token_hash,expires_at) VALUES(?,?,'admin-login',?,?);
+
+-- name: RecoveryFindToken :one
+SELECT user_id FROM account_tokens WHERE token_hash=? AND purpose='admin-login' AND expires_at>?;
+
+-- name: RecoveryDeleteUserTokens :exec
+DELETE FROM account_tokens WHERE user_id=? AND purpose='admin-login';
+
+-- name: RecoveryRevokeTokens :exec
+DELETE FROM account_tokens WHERE purpose='admin-login';
+
+-- name: RecoveryDeleteExpiredTokens :exec
+DELETE FROM account_tokens WHERE purpose='admin-login' AND expires_at<=unixepoch();

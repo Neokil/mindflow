@@ -127,6 +127,10 @@ func (a *Database) RevokeCredentials(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	err = a.Accounts.Within(transaction).RecoveryRevokeTokens(ctx)
+	if err != nil {
+		return fmt.Errorf("revoke recovery links: %w", err)
+	}
 	err = a.Email.CancelAllWithin(ctx, transaction)
 	if err != nil {
 		return err

@@ -1,11 +1,12 @@
 import { ArrowRight, ChevronLeft, ShieldCheck } from "lucide-react";
 import type { FormEvent } from "react";
-import { useState } from "react";
-import type { Settings, User } from "../../api";
+import { useEffect, useState } from "react";
+import type { AuthMethods, Settings, User } from "../../api";
 import { api, setCSRF } from "../../api";
 import { Brand, ErrorMessage, Spinner } from "../../ui";
 import SMTPFields from "./SMTPFields";
 import NewPassword from "./NewPassword";
+import { oidcResult, rememberLocation } from "./oidcReturn";
 export default function Auth({
   setup = false,
   onLogin,
@@ -19,7 +20,7 @@ export default function Auth({
 }) {
   const initialHash = useState(() => {
     const h = location.hash.slice(1);
-    if (/^(reset-password|accept-invite)\//.test(h)) {
+    if (/^(reset-password|accept-invite|admin-login)\//.test(h)) {
       history.replaceState(null, "", location.pathname);
       return h;
     }
@@ -45,9 +46,31 @@ export default function Auth({
       name: "mindflow",
     },
   });
-  const [error, setError] = useState("");
+  const [error, setError] = useState(overlay ? "" : oidcResult.error);
+  const [methods, setMethods] = useState<AuthMethods>();
+  useEffect(() => {
+    if (mode !== "login") return;
+    api<AuthMethods>("/auth/methods")
+      .then(setMethods)
+      .catch((e) => setError(e.message));
+  }, [mode]);
+  // Re-authentication happens in another tab so unsaved work stays here.
+  useEffect(() => {
+    if (!overlay) return;
+    const check = () => {
+      api<{ user: User; csrf: string }>("/auth/me")
+        .then((result) => {
+          setCSRF(result.csrf);
+          onLogin(result.user);
+        })
+        .catch(() => undefined);
+    };
+    window.addEventListener("focus", check);
+    return () => window.removeEventListener("focus", check);
+  }, [overlay, onLogin]);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const passwords = mode !== "login" || methods?.password !== false;
   const title =
     mode === "setup"
       ? "Make yourself at home."
@@ -77,6 +100,14 @@ export default function Auth({
         });
         setMode("login");
         setMessage("All set. Sign in to your new space.");
+      } else if (mode === "admin-login") {
+        const result = await api<{ user: User; csrf: string }>(
+          "/auth/admin-login",
+          "POST",
+          { token: initialHash.split("/")[1] },
+        );
+        setCSRF(result.csrf);
+        onLogin(result.user);
       } else if (mode === "forgot") {
         await api("/auth/forgot-password", "POST", { email });
         setMessage(
@@ -151,11 +182,13 @@ export default function Auth({
               ? "Create your administrator account and connect your email server."
               : mode === "forgot"
                 ? "We’ll email you a link to reset your password."
-                : mode.includes("invite")
-                  ? "Set a password to accept your invitation."
-                  : mode.includes("reset")
-                    ? "Use at least 8 characters. A random passphrase works well."
-                    : "Your ideas, sketches, and inspiration. All in one quiet place."}
+                : mode === "admin-login"
+                  ? "Use your single-use administrator link."
+                  : mode.includes("invite")
+                    ? "Set a password to accept your invitation."
+                    : mode.includes("reset")
+                      ? "Use at least 8 characters. A random passphrase works well."
+                      : "Your ideas, sketches, and inspiration. All in one quiet place."}
           </p>
           <form onSubmit={submit}>
             {(mode === "setup" || mode === "accept-invite") && (
@@ -181,20 +214,23 @@ export default function Auth({
                 />
               </label>
             )}
-            {!["accept-invite", "reset-password"].includes(mode) && (
-              <label>
-                Email address
-                <input
-                  type="email"
-                  autoComplete="username"
-                  readOnly={!!expectedEmail}
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
-                />
-              </label>
-            )}
+            {passwords &&
+              !["accept-invite", "reset-password", "admin-login"].includes(
+                mode,
+              ) && (
+                <label>
+                  Email address
+                  <input
+                    type="email"
+                    autoComplete="username"
+                    readOnly={!!expectedEmail}
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@example.com"
+                  />
+                </label>
+              )}
             {(mode === "setup" || mode === "accept-invite") && (
               <label>
                 Display name
@@ -208,7 +244,9 @@ export default function Auth({
                 />
               </label>
             )}
-            {mode !== "forgot" &&
+            {passwords &&
+              mode !== "forgot" &&
+              mode !== "admin-login" &&
               (mode === "login" ? (
                 <label>
                   Password
@@ -250,23 +288,25 @@ export default function Auth({
                 {message}
               </p>
             )}
-            <button className="primary full" disabled={busy}>
-              {busy ? (
-                <Spinner />
-              ) : (
-                <>
-                  {mode === "setup"
-                    ? "Create mindflow"
-                    : mode === "forgot"
-                      ? "Send reset link"
-                      : mode === "login"
-                        ? "Sign in"
-                        : "Set password"}
-                  <ArrowRight size={17} />
-                </>
-              )}
-            </button>
-            {mode === "login" && (
+            {passwords && (
+              <button className="primary full" disabled={busy}>
+                {busy ? (
+                  <Spinner />
+                ) : (
+                  <>
+                    {mode === "setup"
+                      ? "Create mindflow"
+                      : mode === "forgot"
+                        ? "Send reset link"
+                        : mode === "login" || mode === "admin-login"
+                          ? "Sign in"
+                          : "Set password"}
+                    <ArrowRight size={17} />
+                  </>
+                )}
+              </button>
+            )}
+            {mode === "login" && passwords && (
               <button
                 type="button"
                 className="text-button full"
@@ -278,6 +318,17 @@ export default function Auth({
               >
                 Forgot password?
               </button>
+            )}
+            {mode === "login" && methods?.oidc && (
+              <a
+                className={`${passwords ? "secondary" : "primary"} full auth-provider`}
+                href="/api/v1/auth/oidc/login"
+                {...(overlay
+                  ? { target: "_blank", rel: "noopener" }
+                  : { onClick: rememberLocation })}
+              >
+                Continue with {methods.buttonLabel || "OpenID Connect"}
+              </a>
             )}
             {mode === "forgot" && (
               <button

@@ -32,7 +32,12 @@ const (
 	defaultAddress  = "0.0.0.0:8080"
 )
 
-var errHealth = errors.New("application is not ready")
+var (
+	errHealth          = errors.New("application is not ready")
+	errAdminLoginUsage = errors.New("usage: mindflow admin-login <administrator email>")
+)
+
+const adminLoginArguments = 3
 
 const maxHeaderBytes = 64 << 10
 
@@ -63,7 +68,11 @@ func run(ctx context.Context) error {
 	if len(os.Args) > 1 {
 		command = os.Args[1]
 		switch command {
-		case "migrate", "revoke-credentials", "check-data":
+		case "migrate", "revoke-credentials", "check-data", "enable-password-login":
+		case "admin-login":
+			if len(os.Args) != adminLoginArguments {
+				return errAdminLoginUsage
+			}
 		default:
 			return errors.ErrUnsupported
 		}
@@ -86,25 +95,8 @@ func run(ctx context.Context) error {
 
 		return nil
 	}
-	if len(os.Args) > 1 {
-		switch os.Args[1] {
-		case "revoke-credentials":
-			err = connection.RevokeCredentials(ctx)
-			if err == nil {
-				slog.Info("Sessions, account links, queued token emails, and editor control revoked.")
-			}
-
-			return err
-		case "check-data":
-			err = connection.Check(ctx)
-			if err == nil {
-				slog.Info("Database integrity and foreign keys: OK")
-			}
-
-			return err
-		default:
-			return errors.ErrUnsupported
-		}
+	if command != "" {
+		return maintain(ctx, connection, command)
 	}
 	token := make([]byte, bootstrapBytes)
 	_, err = rand.Read(token)
@@ -143,6 +135,44 @@ func run(ctx context.Context) error {
 	}
 
 	return wrap("serve HTTP", err)
+}
+
+// maintain runs one operator command against the migrated database.
+func maintain(ctx context.Context, connection *storage.Database, command string) error {
+	switch command {
+	case "revoke-credentials":
+		err := connection.RevokeCredentials(ctx)
+		if err == nil {
+			slog.Info("Sessions, account links, queued token emails, and editor control revoked.")
+		}
+
+		return err
+	case "check-data":
+		err := connection.Check(ctx)
+		if err == nil {
+			slog.Info("Database integrity and foreign keys: OK")
+		}
+
+		return err
+	case "enable-password-login":
+		err := mindflow.EnablePasswordLogin(ctx, connection)
+		if err == nil {
+			slog.Info("Password sign-in is enabled.")
+		}
+
+		return err
+	case "admin-login":
+		link, err := mindflow.AdminLoginLink(ctx, connection, os.Args[2])
+		if err != nil {
+			return err
+		}
+		// The link is a credential: print it for the operator instead of logging it.
+		_, err = fmt.Fprintf(os.Stdout, "Single-use sign-in link, valid for 15 minutes:\n%s\n", link)
+
+		return wrap("print sign-in link", err)
+	default:
+		return errors.ErrUnsupported
+	}
 }
 
 func healthcheck(ctx context.Context, address string) error {

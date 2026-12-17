@@ -26,6 +26,19 @@ Protect backups as private data. They contain accounts, workspaces, images, SMTP
 
 `revoke-credentials` removes sessions, invitation/reset links, queued token emails, and editor control; it preserves passwords and content. A restore may resurrect accounts or content deleted after the snapshot. Review those changes before reopening access.
 
+## Identity provider recovery
+
+If password sign-in is disabled and the OpenID Connect provider is unusable, run one of these in the running container (Compose shown):
+
+```sh
+# Turn password sign-in back on.
+docker compose exec mindflow /usr/local/bin/mindflow enable-password-login
+# Or print a single-use sign-in link for an existing administrator, valid 15 minutes.
+docker compose exec mindflow /usr/local/bin/mindflow admin-login admin@example.com
+```
+
+The link opens a page with a confirmation button and works even while password sign-in stays disabled. Treat it like a password. For a local binary, set `MINDFLOW_DATA` as usual.
+
 ## Application upgrades
 
 Snapshot the data, stop the old container, deploy a pinned new image, and check readiness. For a prebuilt-image Compose deployment, pull the chosen tag before starting it. Startup applies pending domain migrations automatically. The TrueNAS YAML additionally runs the same image as a one-shot `migrate` service and starts the server only after it exits successfully. Keep the image version, data mount, and UID/GID identical in both services; a completed migration container is expected to stay stopped. Stop the old server before applying an upgrade so migrations do not run alongside an older process.

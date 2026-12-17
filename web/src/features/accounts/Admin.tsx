@@ -1,6 +1,7 @@
 import { Reports } from "../feedback/Reports";
 import Avatar from "./Avatar";
 import {
+  KeyRound,
   Mail,
   Plus,
   RotateCcw,
@@ -9,10 +10,11 @@ import {
   Users,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { Settings, User } from "../../api";
+import type { AuthMethods, Settings, User } from "../../api";
 import { api } from "../../api";
 import { ErrorMessage, Modal, Spinner } from "../../ui";
 import SMTPFields from "./SMTPFields";
+import OIDCSettings from "./OIDCSettings";
 export default function Admin({
   close,
   self,
@@ -25,12 +27,14 @@ export default function Admin({
   const [tab, setTab] = useState("users");
   const [users, setUsers] = useState<{ user: User; mailError: string }[]>([]);
   const [settings, setSettings] = useState<Settings>();
+  const [passwords, setPasswords] = useState(true);
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("user");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   async function load() {
+    setPasswords((await api<AuthMethods>("/auth/methods")).password);
     setUsers(await api("/admin/users"));
     const result = await api<{ settings: Settings }>("/admin/settings");
     setSettings(result.settings);
@@ -79,6 +83,13 @@ export default function Admin({
           Email & server
         </button>
         <button
+          className={tab === "oidc" ? "active" : ""}
+          onClick={() => setTab("oidc")}
+        >
+          <KeyRound size={16} />
+          OIDC
+        </button>
+        <button
           className={tab === "feedback" ? "active" : ""}
           onClick={() => setTab("feedback")}
         >
@@ -94,44 +105,57 @@ export default function Admin({
       )}
       {tab === "feedback" ? (
         <Reports admin />
+      ) : tab === "oidc" ? (
+        <OIDCSettings
+          saved={() => {
+            load().catch((e) => setError(e.message));
+          }}
+        />
       ) : tab === "users" ? (
         <>
           <p className="muted">
             Manage accounts. Workspaces and files remain private to their
             owners.
           </p>
-          <form
-            className="invite-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              act(
-                () => api("/admin/users", "POST", { email, role }),
-                "Invitation queued.",
-              ).then(() => setEmail(""));
-            }}
-          >
-            <label>
-              Email address
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="friend@example.com"
-              />
-            </label>
-            <label>
-              Role
-              <select value={role} onChange={(e) => setRole(e.target.value)}>
-                <option value="user">User</option>
-                <option value="admin">Administrator</option>
-              </select>
-            </label>
-            <button className="primary" disabled={busy}>
-              <Plus size={16} />
-              Invite
-            </button>
-          </form>
+          {passwords ? (
+            <form
+              className="invite-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                act(
+                  () => api("/admin/users", "POST", { email, role }),
+                  "Invitation queued.",
+                ).then(() => setEmail(""));
+              }}
+            >
+              <label>
+                Email address
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="friend@example.com"
+                />
+              </label>
+              <label>
+                Role
+                <select value={role} onChange={(e) => setRole(e.target.value)}>
+                  <option value="user">User</option>
+                  <option value="admin">Administrator</option>
+                </select>
+              </label>
+              <button className="primary" disabled={busy}>
+                <Plus size={16} />
+                Invite
+              </button>
+            </form>
+          ) : (
+            <p className="muted">
+              Password sign-in is disabled. Add people in your identity
+              provider; their account appears here after the first sign-in.
+            </p>
+          )}
           <div className="user-list">
             {users.map(({ user: u, mailError }) => (
               <div className="user-row" key={u.id}>
@@ -169,20 +193,23 @@ export default function Admin({
                     <option value="admin">Admin</option>
                   </select>
                   {u.status === "invited" ? (
-                    <button
-                      className="icon-button"
-                      data-tooltip="Resend invitation"
-                      aria-label={`Resend invitation to ${u.email}`}
-                      disabled={busy}
-                      onClick={() =>
-                        act(
-                          () => api(`/admin/users/${u.id}/invite`, "POST", {}),
-                          "Invitation queued.",
-                        )
-                      }
-                    >
-                      <Mail size={17} />
-                    </button>
+                    passwords && (
+                      <button
+                        className="icon-button"
+                        data-tooltip="Resend invitation"
+                        aria-label={`Resend invitation to ${u.email}`}
+                        disabled={busy}
+                        onClick={() =>
+                          act(
+                            () =>
+                              api(`/admin/users/${u.id}/invite`, "POST", {}),
+                            "Invitation queued.",
+                          )
+                        }
+                      >
+                        <Mail size={17} />
+                      </button>
+                    )
                   ) : (
                     <>
                       <button
@@ -199,20 +226,23 @@ export default function Admin({
                       >
                         {u.status === "active" ? "Deactivate" : "Activate"}
                       </button>
-                      <button
-                        className="icon-button"
-                        data-tooltip="Send password reset"
-                        aria-label={`Send password reset to ${u.email}`}
-                        disabled={busy || u.status !== "active"}
-                        onClick={() =>
-                          act(
-                            () => api(`/admin/users/${u.id}/reset`, "POST", {}),
-                            "Password reset queued.",
-                          )
-                        }
-                      >
-                        <RotateCcw size={17} />
-                      </button>
+                      {passwords && (
+                        <button
+                          className="icon-button"
+                          data-tooltip="Send password reset"
+                          aria-label={`Send password reset to ${u.email}`}
+                          disabled={busy || u.status !== "active"}
+                          onClick={() =>
+                            act(
+                              () =>
+                                api(`/admin/users/${u.id}/reset`, "POST", {}),
+                              "Password reset queued.",
+                            )
+                          }
+                        >
+                          <RotateCcw size={17} />
+                        </button>
+                      )}
                     </>
                   )}
                   <button

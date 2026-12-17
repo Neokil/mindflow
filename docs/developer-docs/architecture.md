@@ -52,6 +52,10 @@ The frontend also retains up to 64 decoded image representations within a 64 MiB
 
 `workspace/trash` owns soft deletion recovery and expiry; `workspace/ownership` owns ownership transfer. Their SQL, migrations, and generated sqlc bindings live in `workspace/storage`. Canvas links are validated by `workspace/page/canvas` and stored in page JSON; the frontend link picker and navigation remain separate from shape rendering. Alignment is a pure editor operation shared by the selection toolbar and object inspector. Transactional welcome notifications use the email outbox without introducing an account-to-email storage dependency.
 
+## External sign-in
+
+`account/oidc` owns the provider protocol and its short-lived, in-memory authorization requests, so a restart only means starting sign-in again. `account` decides which user an identity belongs to and stores links in `oidc_identities`. `installation` stores provider settings beside the server settings and answers whether password sign-in is allowed; authentication, invitations and password resets each ask it through a small interface.
+
 ## Account lifecycle, releases and feedback
 
 `account/inactivity` advances delivery-aware 90/30/7-day reminders using `account/storage`. Authentication records activity with hourly write throttling and immediately resets any pending deletion cycle. The worker rechecks role, status and activity within the deletion transaction. Administrators are exempt. Email owns successful SMTP-delivery receipts; missing receipts prevent deletion. Root composition coordinates workspace and feedback cleanup with account deletion atomically.

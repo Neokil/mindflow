@@ -184,5 +184,10 @@ func (a *Service) revokeCredentials(ctx context.Context, transaction *storage.Tr
 		return err
 	}
 
+	err = a.repository.Within(transaction).RecoveryDeleteUserTokens(ctx, userID)
+	if err != nil {
+		return err
+	}
+
 	return a.mail.CancelUserWithin(ctx, transaction, userID)
 }

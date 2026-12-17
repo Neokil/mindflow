@@ -4,6 +4,7 @@ import type { User } from "../../api";
 import { ErrorMessage, Modal } from "../../ui";
 import Avatar from "./Avatar";
 import ProductUpdates from "./ProductUpdates";
+import OIDCLink from "./OIDCLink";
 export default function Profile({
   user,
   changed,
@@ -127,6 +128,7 @@ export default function Profile({
       </button>
       <hr />
       <ProductUpdates />
+      <OIDCLink />
       <ErrorMessage message={error} />
     </Modal>
   );

@@ -19,6 +19,7 @@ type httpHandler struct {
 func (a *Service) RegisterHTTP(routes HTTP) {
 	handler := &httpHandler{service: a, routes: routes}
 	routes.Endpoint("POST /api/v1/auth/login", false, false, handler.login)
+	routes.Endpoint("POST /api/v1/auth/admin-login", false, false, handler.recoveryLogin)
 	routes.Endpoint("POST /api/v1/auth/logout", true, false, handler.logout)
 	routes.Endpoint("GET /api/v1/auth/me", true, false, handler.me)
 }
@@ -36,10 +37,33 @@ func (a *httpHandler) login(writer http.ResponseWriter, request *http.Request) (
 	if err != nil {
 		return nil, err
 	}
-	login := result
-	a.service.setSessionCookie(writer, &http.Cookie{Name: "mindflow_session", Value: login.Cookie, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode, MaxAge: sessionLifetimeSeconds})
 
-	return map[string]any{"user": login.User, csrfKey: login.CSRF}, nil
+	return a.signedIn(writer, result), nil
+}
+
+func (a *httpHandler) recoveryLogin(writer http.ResponseWriter, request *http.Request) (any, error) {
+	if a.routes.Limited(request, "admin-login") {
+		return nil, failure("rate_limit", "Too many attempts. Please retry in a minute.")
+	}
+	var command struct {
+		Token string `json:"token"`
+	}
+	err := a.routes.Decode(writer, request, &command)
+	if err != nil {
+		return nil, err
+	}
+	result, err := a.service.RecoveryLogin(request.Context(), command.Token)
+	if err != nil {
+		return nil, err
+	}
+
+	return a.signedIn(writer, result), nil
+}
+
+func (a *httpHandler) signedIn(writer http.ResponseWriter, login LoginResult) map[string]any {
+	a.service.SetSessionCookie(writer, login.Cookie)
+
+	return map[string]any{"user": login.User, csrfKey: login.CSRF}
 }
 
 func (a *httpHandler) logout(writer http.ResponseWriter, request *http.Request) (any, error) {
@@ -54,6 +78,11 @@ func (a *httpHandler) me(_ http.ResponseWriter, request *http.Request) (any, err
 	actor := Current(request.Context())
 
 	return map[string]any{"user": actor.User, "csrf": actor.CSRF}, nil
+}
+
+// SetSessionCookie hands a new session to the browser.
+func (a *Service) SetSessionCookie(writer http.ResponseWriter, value string) {
+	a.setSessionCookie(writer, &http.Cookie{Name: "mindflow_session", Value: value, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode, MaxAge: sessionLifetimeSeconds})
 }
 
 //nolint:gosec // G124: callers set secure attributes; explicit local development alone permits HTTP.

@@ -5,7 +5,7 @@ RUN npm ci
 COPY web/ ./
 RUN npm run build
 
-FROM golang:1.26.11-alpine AS backend
+FROM golang:1.27.5-alpine AS backend
 ARG MINDFLOW_RELEASE=dev
 WORKDIR /app
 COPY go.mod go.sum ./

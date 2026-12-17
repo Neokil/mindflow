@@ -539,6 +539,106 @@ func (q *Queries) AvatarVersionedContent(ctx context.Context, arg AvatarVersione
 	return content, err
 }
 
+const externalActivateUser = `-- name: ExternalActivateUser :exec
+UPDATE users SET status='active' WHERE id=? AND status='invited'
+`
+
+func (q *Queries) ExternalActivateUser(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, externalActivateUser, id)
+	return err
+}
+
+const externalCreateUser = `-- name: ExternalCreateUser :exec
+INSERT INTO users(id,email,role,status,created_at,display_name) VALUES(?,?,?,'active',?,?)
+`
+
+type ExternalCreateUserParams struct {
+	ID          string
+	Email       string
+	Role        string
+	CreatedAt   int64
+	DisplayName string
+}
+
+func (q *Queries) ExternalCreateUser(ctx context.Context, arg ExternalCreateUserParams) error {
+	_, err := q.db.ExecContext(ctx, externalCreateUser,
+		arg.ID,
+		arg.Email,
+		arg.Role,
+		arg.CreatedAt,
+		arg.DisplayName,
+	)
+	return err
+}
+
+const externalDeleteIdentity = `-- name: ExternalDeleteIdentity :exec
+DELETE FROM oidc_identities WHERE user_id=?
+`
+
+func (q *Queries) ExternalDeleteIdentity(ctx context.Context, userID string) error {
+	_, err := q.db.ExecContext(ctx, externalDeleteIdentity, userID)
+	return err
+}
+
+const externalFindIdentity = `-- name: ExternalFindIdentity :one
+SELECT issuer,subject FROM oidc_identities WHERE user_id=?
+`
+
+type ExternalFindIdentityRow struct {
+	Issuer  string
+	Subject string
+}
+
+func (q *Queries) ExternalFindIdentity(ctx context.Context, userID string) (ExternalFindIdentityRow, error) {
+	row := q.db.QueryRowContext(ctx, externalFindIdentity, userID)
+	var i ExternalFindIdentityRow
+	err := row.Scan(&i.Issuer, &i.Subject)
+	return i, err
+}
+
+const externalFindUser = `-- name: ExternalFindUser :one
+SELECT user_id FROM oidc_identities WHERE issuer=? AND subject=?
+`
+
+type ExternalFindUserParams struct {
+	Issuer  string
+	Subject string
+}
+
+func (q *Queries) ExternalFindUser(ctx context.Context, arg ExternalFindUserParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, externalFindUser, arg.Issuer, arg.Subject)
+	var user_id string
+	err := row.Scan(&user_id)
+	return user_id, err
+}
+
+const externalHasPassword = `-- name: ExternalHasPassword :one
+SELECT count(*) FROM users WHERE id=? AND password_hash!=''
+`
+
+func (q *Queries) ExternalHasPassword(ctx context.Context, id string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, externalHasPassword, id)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const externalSetIdentity = `-- name: ExternalSetIdentity :exec
+INSERT INTO oidc_identities(user_id,issuer,subject) VALUES(?,?,?)
+ON CONFLICT(user_id) DO UPDATE SET issuer=excluded.issuer,subject=excluded.subject
+`
+
+type ExternalSetIdentityParams struct {
+	UserID  string
+	Issuer  string
+	Subject string
+}
+
+func (q *Queries) ExternalSetIdentity(ctx context.Context, arg ExternalSetIdentityParams) error {
+	_, err := q.db.ExecContext(ctx, externalSetIdentity, arg.UserID, arg.Issuer, arg.Subject)
+	return err
+}
+
 const invitationCountValidTokens = `-- name: InvitationCountValidTokens :one
 SELECT count(*) FROM account_tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=? AND t.purpose='invite' AND t.expires_at>? AND u.status='invited'
 `
@@ -692,6 +792,70 @@ DELETE FROM account_tokens WHERE purpose='reset'
 
 func (q *Queries) PasswordresetRevokeTokens(ctx context.Context) error {
 	_, err := q.db.ExecContext(ctx, passwordresetRevokeTokens)
+	return err
+}
+
+const recoveryCreateToken = `-- name: RecoveryCreateToken :exec
+INSERT INTO account_tokens(id,user_id,purpose,token_hash,expires_at) VALUES(?,?,'admin-login',?,?)
+`
+
+type RecoveryCreateTokenParams struct {
+	ID        string
+	UserID    string
+	TokenHash string
+	ExpiresAt int64
+}
+
+func (q *Queries) RecoveryCreateToken(ctx context.Context, arg RecoveryCreateTokenParams) error {
+	_, err := q.db.ExecContext(ctx, recoveryCreateToken,
+		arg.ID,
+		arg.UserID,
+		arg.TokenHash,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
+const recoveryDeleteExpiredTokens = `-- name: RecoveryDeleteExpiredTokens :exec
+DELETE FROM account_tokens WHERE purpose='admin-login' AND expires_at<=unixepoch()
+`
+
+func (q *Queries) RecoveryDeleteExpiredTokens(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, recoveryDeleteExpiredTokens)
+	return err
+}
+
+const recoveryDeleteUserTokens = `-- name: RecoveryDeleteUserTokens :exec
+DELETE FROM account_tokens WHERE user_id=? AND purpose='admin-login'
+`
+
+func (q *Queries) RecoveryDeleteUserTokens(ctx context.Context, userID string) error {
+	_, err := q.db.ExecContext(ctx, recoveryDeleteUserTokens, userID)
+	return err
+}
+
+const recoveryFindToken = `-- name: RecoveryFindToken :one
+SELECT user_id FROM account_tokens WHERE token_hash=? AND purpose='admin-login' AND expires_at>?
+`
+
+type RecoveryFindTokenParams struct {
+	TokenHash string
+	ExpiresAt int64
+}
+
+func (q *Queries) RecoveryFindToken(ctx context.Context, arg RecoveryFindTokenParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, recoveryFindToken, arg.TokenHash, arg.ExpiresAt)
+	var user_id string
+	err := row.Scan(&user_id)
+	return user_id, err
+}
+
+const recoveryRevokeTokens = `-- name: RecoveryRevokeTokens :exec
+DELETE FROM account_tokens WHERE purpose='admin-login'
+`
+
+func (q *Queries) RecoveryRevokeTokens(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, recoveryRevokeTokens)
 	return err
 }
 

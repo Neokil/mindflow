@@ -155,23 +155,15 @@ func (a *Service) UpdateSettings(ctx context.Context, actor account.User, comman
 	}
 	defer func() { err = repositoryError(err) }()
 
-	old, err := a.settings(ctx)
-	if err != nil {
-		return Completed{}, err
-	}
-	if command.SMTP.Password == "" {
-		command.SMTP.Password = old.SMTP.Password
-	}
-	command.PublicURL = strings.TrimRight(command.PublicURL, "/")
-	err = ValidateSettings(Settings(command), a.Config.Dev)
-	if err != nil {
-		return Completed{}, err
-	}
-	raw, err := json.Marshal(command)
-	if err != nil {
-		return Completed{}, wrap("encode settings", err)
-	}
-	_, err = a.repository.InstallationUpdateSettings(ctx, string(raw))
+	err = a.modify(ctx, func(stored *storedSettings) error {
+		if command.SMTP.Password == "" {
+			command.SMTP.Password = stored.SMTP.Password
+		}
+		command.PublicURL = strings.TrimRight(command.PublicURL, "/")
+		stored.Settings = Settings(command)
+
+		return ValidateSettings(stored.Settings, a.Config.Dev)
+	})
 
 	return Completed{OK: true}, err
 }

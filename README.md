@@ -62,6 +62,7 @@ For TrueNAS Apps, use [the installation guide](docs/user-docs/installation.md) a
 - **Reuse layouts:** save selections as workspace templates and lock groups to keep finished content in place.
 - **Share deliberately:** invite-only accounts and private workspaces, with read-only, comment, or full access for selected users.
 - **Discuss in context:** positioned comments, replies, avatars, and resolution controls.
+- **Bring your identity provider:** optional OpenID Connect sign-in, with password sign-in kept or disabled.
 - **Stay in control:** one writer per page, approval-based control requests, owner force control, and recovery of displaced unsaved work.
 - **Keep your place:** workspace/page links, autosave, temporary disconnected editing, and a banner when a new build is available.
 - **Read and annotate PDFs:** import pages as images on one canvas or separate pages, or keep a PDF with an in-app reader.

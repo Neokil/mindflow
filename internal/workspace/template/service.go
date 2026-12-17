@@ -86,7 +86,7 @@ func (a *Service) Get(ctx context.Context, actor session.Principal, workspaceID,
 	if err != nil {
 		return Snapshot{}, err
 	}
-	result := Snapshot{Summary: Summary{ID: row.ID, Name: row.Name, ElementCount: row.ElementCount}}
+	result := Snapshot{ID: row.ID, Name: row.Name, ElementCount: row.ElementCount}
 	err = json.Unmarshal([]byte(row.Elements), &result.Elements)
 
 	return result, wrap("decode template", err)

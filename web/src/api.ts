@@ -82,3 +82,24 @@ export type Settings = { publicURL: string; smtp: SMTP };
 export type ServerEvent = { type: string; id?: string; sequence: number };
 
 export type DirectoryUser = Pick<User, "id" | "displayName" | "avatarVersion">;
+
+export type OIDCConfig = {
+  enabled: boolean;
+  disablePasswordLogin: boolean;
+  issuer: string;
+  clientId: string;
+  clientSecret?: string;
+  buttonLabel: string;
+  adminGroup: string;
+  groupsClaim: string;
+};
+export type OIDCSettings = {
+  config: OIDCConfig;
+  secretConfigured: boolean;
+  redirectUri: string;
+};
+export type AuthMethods = {
+  password: boolean;
+  oidc: boolean;
+  buttonLabel: string;
+};

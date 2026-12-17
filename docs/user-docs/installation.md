@@ -60,3 +60,37 @@ Administrators invite accounts by email; there is no public registration. They c
 Passwords contain 8–128 characters. Setup, invitation acceptance, and reset screens offer a locally generated 10–15-character password suggestion made from two or three random words and punctuation. Invitations expire after seven days, reset links after one hour, and sessions after 30 days unless revoked earlier. Resending a link supersedes the old one. Email is queued and retried; user management shows delivery failures. Fix SMTP settings and resend if delivery has failed permanently. A blank SMTP password during settings updates retains the stored secret.
 
 Continue with [Using mindflow](using-mindflow.md), [Operations](operations.md), and the [security policy](../SECURITY.md).
+
+## OpenID Connect
+
+Administrators can add one OpenID Connect provider under **Administration → OIDC**. Turn on **Enable OpenID Connect sign-in**, register the redirect URI shown there at your provider as a confidential client (authorization code flow with PKCE), and enter the issuer URL, client ID and client secret. The issuer must match what the provider publishes exactly, including any trailing slash, and use HTTPS. Saving checks that the provider is reachable from the server.
+
+mindflow requests the `openid`, `profile` and `email` scopes, plus `groups` when an administrator group is set. It reads the ID token and the userinfo endpoint.
+
+**Accounts.** Everyone your provider lets through can sign in, so restrict access to the client at the provider. On the first sign-in, an identity is matched to the account with the same email address, which also activates a pending invitation; otherwise a new account is created. Both require the provider to report `email_verified`. Later sign-ins use the provider's user ID, so a changed email does not create a second account. Users can also link a provider account with a different email from **Your profile**. Deactivated accounts stay blocked. A deleted account, including one removed for inactivity, is created again at the next provider sign-in unless you also remove access at the provider.
+
+**Roles.** With an empty **Administrator group**, new accounts are normal users and you manage roles in mindflow. With a group name, each provider sign-in sets the role from group membership, overriding manual changes. A missing groups claim counts as no groups. The last active administrator is never demoted.
+
+**Disabling passwords.** Both methods work by default. **Disable password sign-in** also turns off invitations and password resets. Existing sessions stay signed in. If the provider fails, use the [server recovery commands](operations.md#identity-provider-recovery). Accounts created through the provider have no password; if passwords are enabled, they can set one with **Forgot password?**.
+
+### Authelia
+
+```yaml
+identity_providers:
+  oidc:
+    clients:
+      - client_id: mindflow
+        client_secret: "<hash from: authelia crypto hash generate pbkdf2 --random>"
+        redirect_uris:
+          - https://mindflow.example.com/api/v1/auth/oidc/callback
+        scopes: [openid, profile, email, groups]
+        require_pkce: true
+        pkce_challenge_method: S256
+        authorization_policy: one_factor
+```
+
+The issuer URL is Authelia's public root URL. Enter the random plain-text secret, not its hash, in mindflow.
+
+### Pocket ID
+
+Create an OIDC client with the redirect URI as its callback URL, keep it a confidential (not public) client, and enable PKCE. The issuer URL is Pocket ID's public URL. Make sure users' email addresses are marked verified, and limit the client to the user groups that should have access.
